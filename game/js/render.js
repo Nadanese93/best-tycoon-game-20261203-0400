@@ -1,238 +1,239 @@
-// render.js — turns state into DOM. Pure view code; economy.js owns the numbers.
-import { BUILDINGS, BUILD_ORDER, GOODS, CHAINS, RESEARCH, ROLES, GOAL_MONEY, GOAL_DAY } from './data.js';
-import { fmt, storageCap, totalStock } from './state.js';
-import { stockSummary, badMonth } from './events.js';
-import { bonuses, priceOf } from './economy.js';
+// render.js — turns game state into DOM. Every panel is rebuilt from
+// state on each render so the screenshots always show the true game.
+(function () {
+  'use strict';
+  var IW = window.IW;
 
-const $ = (id) => document.getElementById(id);
-let lastMoney = null; // pulse the money counter when coins land
+  function el(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
 
-export function renderStrip(state) {
-  const goalPct = Math.min(100, Math.round((state.money / GOAL_MONEY) * 100));
-  const cap = storageCap(state);
-  const used = totalStock(state);
-  const moneyEl = $('strip-money');
-  moneyEl.textContent = fmt(state.money);
-  if (lastMoney !== null && state.money > lastMoney) {
-    moneyEl.classList.remove('bump');
-    void moneyEl.offsetWidth; // restart the pulse animation
-    moneyEl.classList.add('bump');
+  function renderHUD(s) {
+    el('hud-cash').textContent = IW.money(s);
+    el('hud-day').textContent = Math.min(s.day, IW.RUN_DAYS) + ' / ' + IW.RUN_DAYS;
+    el('hud-stock').textContent = IW.totalStock(s) + ' / ' + IW.storageCap(s);
+    el('hud-sales').textContent = '$' + Math.round(s.lastSale || 0).toLocaleString('en-US');
+    el('goal-fill').style.width = Math.min(100, Math.round(s.cash / IW.GOAL_CASH * 100)) + '%';
   }
-  lastMoney = state.money;
-  $('strip-day').textContent = `Day ${state.day}/${GOAL_DAY}`;
-  $('strip-clock').textContent = `${String(state.hour).padStart(2, '0')}:00`;
-  $('strip-goal').textContent = `${goalPct}% to ${fmt(GOAL_MONEY)}`;
-  $('strip-goalbar').style.width = `${goalPct}%`;
-  $('strip-stock').textContent = `📦 Stock ${used}/${cap} · 🔧 ${fmt(state.totals.sales)} sold · 📋 ${state.orders.filter((o) => !o.done).length} orders`;
-  $('btn-speed').textContent = state.paused ? '▶️ Resume' : `⏩ ${state.speed}x`;
-  $('btn-mute').textContent = state.muted ? '🔇 Muted' : '🔊 Sound';
-}
 
-export function renderSlots(state) {
-  const floor = $('floor-grid');
-  let html = '';
-  state.slots.forEach((s, i) => {
-    if (!s) {
-      html += `<button class="slot empty" data-action="select-slot" data-slot="${i}" title="Empty plot — click to build">
-        <span class="slot-ghost"></span><span class="slot-plus">＋</span><span class="slot-label">Empty Plot</span></button>`;
+  function plotHtml(s, i) {
+    var p = s.plots[i];
+    if (!p) {
+      return '<div class="plot empty" data-plot="' + i + '">' +
+        '<span class="slot-no">PLOT ' + (i + 1) + '</span>' +
+        '<span class="empty-lbl">+ BUILD HERE</span></div>';
+    }
+    var B = IW.BUILDINGS[p.type];
+    var combo = IW.comboLabel(s, i);
+    var cls = 'plot built' + (p.broken ? ' broken' : '');
+    var html = '<div class="' + cls + '" data-plot="' + i + '" style="background:' + B.color + '">' +
+      '<span class="slot-no">PLOT ' + (i + 1) + '</span>' +
+      (combo ? '<span class="badge">' + combo + '</span>' : '') +
+      (p.overdrive ? '<span class="badge od">OVERDRIVE</span>' : '') +
+      '<div class="glyph">' + B.glyph + '</div>' +
+      '<div class="bname">' + B.name + '</div>' +
+      '<div class="tier">TIER ' + p.tier + (p.broken ? ' — <span class="broken-lbl">BROKEN!</span>' : '') + '</div>';
+    if (p.type === 'smelter' || p.type === 'forge') {
+      html += '<div class="meters"><span>HEAT ' + Math.round(p.heat || 0) + '%</span>' +
+        '<div class="meter"><i style="width:' + Math.round(p.heat || 0) + '%;background:' + ((p.heat || 0) > 70 ? '#e74c3c' : '#f5b041') + '"></i></div></div>';
+    }
+    html += '<div class="meters"><span>WEAR ' + Math.round(p.wear || 0) + '%</span>' +
+      '<div class="meter"><i style="width:' + Math.round(p.wear || 0) + '%;background:#9aa5b1"></i></div></div>';
+    html += '<div class="mini-btns">';
+    if (p.type === 'smelter' || p.type === 'forge') html += '<button data-act="vent" data-plot="' + i + '">VENT</button>';
+    html += '<button data-act="od" data-plot="' + i + '">OD</button>';
+    if (p.tier < 3) html += '<button data-act="up" data-plot="' + i + '">UP $' + Math.round(B.cost * (p.tier === 1 ? 1.8 : 3)) + '</button>';
+    if (p.broken) html += '<button data-act="fix" data-plot="' + i + '">FIX $' + IW.repairCost(s, p) + '</button>';
+    html += '</div></div>';
+    return html;
+  }
+
+  function renderYard(s) {
+    var html = '';
+    for (var i = 0; i < IW.PLOTS; i++) html += plotHtml(s, i);
+    el('yard').innerHTML = html;
+  }
+
+  function renderBuildBar(s) {
+    var html = '';
+    IW.BUILD_ORDER.forEach(function (k) {
+      var B = IW.BUILDINGS[k];
+      var n = IW.countBuildings(s, k);
+      html += '<button class="build-btn' + (s.selectedBuild === k ? ' sel' : '') + '" data-build="' + k + '">' +
+        '<span class="glyph" style="color:' + B.color + '">' + B.glyph + '</span>' +
+        '<span class="bname">' + B.name + (n ? ' ×' + n : '') + '</span>' +
+        '<span class="cost">$' + B.cost + '</span>' +
+        '<span class="desc">' + B.desc + '</span></button>';
+    });
+    el('buildbar').innerHTML = html;
+  }
+
+  function renderMarket(s) {
+    var html = '';
+    IW.COMMODITY_ORDER.forEach(function (k) {
+      var C = IW.COMMODITIES[k];
+      var arrow = IW.trendArrow(s, k);
+      var cls = s.trend[k] > 0 ? 'up' : (s.trend[k] < 0 ? 'down' : '');
+      html += '<div class="mkt-row"><span class="cname">' + C.name + '</span>' +
+        '<span class="cprice">$' + IW.sellPrice(s, k).toFixed(0) + '</span>' +
+        '<span class="ctrend ' + cls + '">' + arrow + ' ' + IW.trendWord(s, k) + '</span>' +
+        IW.sparklineHtml(s, k) +
+        '<span class="cstock">stock ' + s.stock[k] + '</span></div>';
+    });
+    el('market').innerHTML = html;
+  }
+
+  function renderOrders(s) {
+    if (s.orders.length === 0) {
+      el('orders').innerHTML = '<div class="muted">No open orders — new ones arrive most days. Orders pay ~25% above market.</div>';
       return;
     }
-    const def = BUILDINGS[s.type];
-    const tier = def.tiers[s.tier - 1];
-    const heatBar = def.heat ? `<div class="heat"><div class="heat-fill ${s.heat > 75 ? 'hot' : ''}" style="width:${s.heat}%"></div></div>
-      <div class="heat-label">🌡️ ${Math.round(s.heat)}° ${s.venting ? '· venting…' : ''}</div>` : '';
-    const broken = s.broken ? `<div class="broken">💥 BROKEN — repair $120</div>` : '';
-    const prod = tier.out ? Object.entries(tier.out).map(([g, q]) => `${GOODS[g].icon}${q}/h`).join(' ') : (tier.storage ? `+${tier.storage} storage` : `sells ${Math.round(tier.sellRate * 100)}%`);
-    const chimney = def.heat ? '<span class="iso-chimney"></span>' : '';
-    html += `<button class="slot built ${s.broken ? 'is-broken' : ''}" data-action="select-slot" data-slot="${i}" style="--bc:${def.color}">
-      <span class="iso iso-${s.type}">${chimney}<span class="iso-roof"></span><span class="iso-face"><span class="iso-icon">${def.icon}</span></span></span>
-      <span class="slot-name">${def.name}</span>
-      <span class="slot-tier">${'★'.repeat(s.tier)}${'☆'.repeat(3 - s.tier)}</span>
-      <span class="slot-prod">${prod}</span>${heatBar}${broken}</button>`;
-  });
-  floor.innerHTML = html;
-}
+    var html = '';
+    s.orders.forEach(function (o) {
+      html += '<div class="order-row"><span>' + o.qty + '× ' + IW.COMMODITIES[o.commodity].name +
+        ' — pay <b>$' + o.pay.toLocaleString('en-US') + '</b></span>' +
+        '<span class="due">due day ' + o.deadline + (s.stock[o.commodity] >= o.qty ? ' ✓ READY' : ' (have ' + s.stock[o.commodity] + ')') + '</span></div>';
+    });
+    el('orders').innerHTML = html;
+  }
 
-export function renderLane(state) {
-  // Trucks roll in the road lane; coins fly in the full-app layer, arcing from
-  // the road up toward the money counter — never clipped by the lane.
-  const lane = $('road-lane');
-  lane.innerHTML = state.trucks.map((t) => `<span class="truck" style="left:${t.x}px">🚚<b>${t.label || ''}</b></span>`).join('');
-  const layer = $('coin-layer');
-  if (layer) layer.innerHTML = state.coins.map((c) => `<span class="coin-fly" style="left:${c.x}px;top:${c.y}px">${c.txt || '🪙'}</span>`).join('');
-  $('road-label').textContent = state.trucks.length ? 'Deliveries rolling out…' : '🚚 Delivery road — orders leave here';
-}
-
-export function renderFloor(state) {
-  renderSlots(state);
-  renderLane(state);
-}
-
-export function renderPanel(state) {
-  const tab = state.tab;
-  document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
-  const p = $('panel-body');
-  if (tab === 'build') p.innerHTML = buildTab(state);
-  else if (tab === 'orders') p.innerHTML = ordersTab(state);
-  else if (tab === 'staff') p.innerHTML = staffTab(state);
-  else if (tab === 'research') p.innerHTML = researchTab(state);
-  else if (tab === 'ledger') p.innerHTML = ledgerTab(state);
-}
-
-function buildTab(state) {
-  const sel = state.selectedSlot;
-  let html = '<h3>🏗️ Build Bar — 6 buildings × 3 tiers</h3>';
-  html += '<div class="build-grid">' + BUILD_ORDER.map((t) => {
-    const def = BUILDINGS[t];
-    const c = def.tiers[0].cost;
-    const afford = state.money >= c;
-    return `<button class="build-card ${state.buildChoice === t ? 'chosen' : ''} ${afford ? '' : 'cant'}" data-action="choose-build" data-type="${t}" style="--bc:${def.color}">
-      <span class="bc-icon">${def.icon}</span><b>${def.name}</b>
-      <span class="bc-cost">${fmt(c)}</span><span class="bc-desc">${def.desc}</span></button>`;
-  }).join('') + '</div>';
-  html += '<div class="chains">' + CHAINS.map((c) => `<div class="chain"><b>${c.icon} ${c.name}</b><span>${c.steps}</span></div>`).join('') + '</div>';
-  if (sel >= 0) {
-    const s = state.slots[sel];
-    html += `<div class="slot-detail">`;
-    if (!s) {
-      html += `<p>Plot ${sel + 1} is empty. Pick a building above, then:</p>
-        <button class="btn primary" data-action="place" data-slot="${sel}">Build ${BUILDINGS[state.buildChoice].name} — ${fmt(BUILDINGS[state.buildChoice].tiers[0].cost)}</button>`;
-    } else {
-      const def = BUILDINGS[s.type];
-      html += `<p><b>${def.icon} ${def.name}</b> — Tier ${s.tier}/3 · upkeep ${fmt(def.tiers[s.tier - 1].upkeep)}/day</p><div class="row">`;
-      if (s.tier < 3) html += `<button class="btn primary" data-action="upgrade" data-slot="${sel}">⬆️ Upgrade to T${s.tier + 1} — ${fmt(def.tiers[s.tier].cost)}</button>`;
-      if (def.heat && !s.broken) html += `<button class="btn" data-action="vent" data-slot="${sel}">💨 Vent furnace</button>`;
-      if (s.broken) html += `<button class="btn danger" data-action="repair" data-slot="${sel}">🔧 Repair — $120</button>`;
-      html += `<button class="btn" data-action="sell" data-slot="${sel}">💰 Sell (+${fmt(Math.round(def.tiers[s.tier - 1].cost * 0.5))})</button></div>`;
+  function renderLedger(s) {
+    var rows = s.ledger.slice(0, 8);
+    if (rows.length === 0) {
+      el('ledger').innerHTML = '<div class="muted">Nothing yet — build something and end the day.</div>';
+      return;
     }
-    html += `</div>`;
-  } else {
-    html += `<p class="hint">👆 Click a plot on the factory floor to build, upgrade, vent or repair.</p>`;
+    var html = '';
+    rows.forEach(function (r) {
+      html += '<div class="ledger-row"><span>Day ' + r.day + ' — ' + esc(r.label) + '</span>' +
+        '<span class="amt ' + (r.amount >= 0 ? 'pos' : 'neg') + '">' + (r.amount >= 0 ? '+' : '−') + '$' + Math.abs(r.amount).toLocaleString('en-US') + '</span></div>';
+    });
+    el('ledger').innerHTML = html;
   }
-  return html;
-}
 
-function ordersTab(state) {
-  let html = '<h3>📋 Customer Orders — deliver before the deadline</h3>';
-  const open = state.orders.filter((o) => !o.done);
-  if (!open.length) return html + '<p class="hint">No open orders. New ones arrive each morning.</p>';
-  html += open.map((o) => {
-    const have = state.stock[o.good] || 0;
-    const ok = have >= o.qty;
-    const due = o.deadlineDay - state.day;
-    return `<div class="order ${due <= 0 ? 'urgent' : ''}">
-      <span class="o-icon">${GOODS[o.good].icon}</span>
-      <span class="o-text"><b>${o.qty}× ${GOODS[o.good].name}</b> — have ${have} · pays <b>${fmt(o.pay)}</b><br>
-      <small>Due Day ${o.deadlineDay} (${due <= 0 ? 'TODAY!' : due + ' day' + (due > 1 ? 's' : '') + ' left'}) · market ${fmt(priceOf(state, o.good))}/unit</small></span>
-      <button class="btn ${ok ? 'primary' : ''}" data-action="fulfill" data-order="${o.id}" ${ok ? '' : 'disabled'}>${ok ? '🚚 Deliver' : 'Need stock'}</button>
-    </div>`;
-  }).join('');
-  return html;
-}
-
-function staffTab(state) {
-  let html = '<h3>👷 Worker Shifts — 4 roles, wages paid daily</h3>';
-  const wages = state.workers.reduce((a, w) => a + (ROLES.find((r) => r.id === w.role) || { wage: 0 }).wage, 0);
-  html += `<p class="hint" style="margin:0 0 6px">🧑‍🤝‍🧑 ${state.workers.length} on shift · 💰 wages ${fmt(wages)}/day · 😴 rest drops fatigue −50</p>`;
-  html += '<div class="roles">' + ROLES.map((r) => {
-    const n = workerCount(state, r.id);
-    const tired = state.workers.filter((w) => w.role === r.id && w.fatigue >= 80).length;
-    return `<div class="role"><span class="r-icon">${r.icon}</span><b>${r.name}s</b><span>${n} hired${tired ? ` · ${tired} exhausted` : ''}</span>
-      <span>wage ${fmt(r.wage)}/day</span>
-      <button class="btn small" data-action="hire" data-role="${r.id}">Hire — $50</button></div>`;
-  }).join('') + '</div>';
-  if (state.workers.length) {
-    html += '<div class="workers">' + state.workers.map((w) => {
-      const role = ROLES.find((r) => r.id === w.role);
-      return `<div class="worker"><span>${role.icon} <b>${w.name}</b> · ${role.name}</span>
-        <span class="fat">Fatigue <div class="fat-bar"><div style="width:${w.fatigue}%" class="${w.fatigue >= 80 ? 'hot' : ''}"></div></div> ${Math.round(w.fatigue)}%</span></div>`;
-    }).join('') + '</div>';
-    html += `<button class="btn" data-action="rest">😴 Rest shift — fatigue −50 for all</button>`;
-  } else {
-    html += '<p class="hint">No workers yet. Hire miners to boost mines, smelters for smelters, smiths for forges, haulers for faster sales.</p>';
+  function renderEventBar(s) {
+    var bar = el('eventbar');
+    var ev = s.events[0];
+    if (ev && ev.day >= s.day - 2) {
+      bar.textContent = 'EVENT: ' + ev.text;
+      bar.className = ev.kind === 'bad' ? 'bad' : '';
+      bar.id = 'eventbar';
+    } else {
+      bar.textContent = 'Day ' + s.day + ' — ' + (s.over ? 'Run over.' : 'Build, sell, and watch the market trends. Vent furnaces before they hit 100% heat!');
+      bar.className = '';
+      bar.id = 'eventbar';
+    }
   }
-  return html;
-  function workerCount(st, role) { return st.workers.filter((w) => w.role === role).length; }
-}
 
-function researchTab(state) {
-  const b = bonuses(state);
-  let html = `<h3>🔬 Research — 18 upgrades in 3 tracks (${state.research.length}/18 bought)</h3>`;
-  const tracks = ['Efficiency', 'Logistics', 'Sales'];
-  html += tracks.map((tr) => `<div class="track"><h4>${tr}</h4>` + RESEARCH.filter((r) => r.track === tr).map((r) => {
-    const owned = state.research.includes(r.id);
-    const afford = state.money >= r.cost;
-    return `<button class="res ${owned ? 'owned' : ''} ${afford && !owned ? '' : 'cant'}" data-action="research" data-id="${r.id}" ${owned ? 'disabled' : ''}>
-      <b>${owned ? '✅ ' : ''}${r.name}</b><span>${r.desc}</span><span class="res-cost">${owned ? 'OWNED' : fmt(r.cost)}</span></button>`;
-  }).join('') + '</div>').join('');
-  return html;
-}
+  function renderStaff(s) {
+    var html = '';
+    IW.ROLE_ORDER.forEach(function (r) {
+      var R = IW.ROLES[r];
+      var f = s.fatigue[r];
+      html += '<div class="worker-card"><div class="icon">' + R.icon + '</div>' +
+        '<h3>' + R.name + '</h3><div class="count">' + s.workers[r] + ' workers</div>' +
+        '<div class="wage">$' + R.wage + ' wage / day each</div>' +
+        '<div class="fatigue-track"><div class="fatigue-fill" style="width:' + f + '%"></div></div>' +
+        '<div>Fatigue ' + f + '% ' + (f > 70 ? '— EXHAUSTED, rest!' : f > 50 ? '— tired' : '— fresh') + '</div>' +
+        '<button data-hire="' + r + '">+ HIRE ($100)</button></div>';
+    });
+    el('staff-cards').innerHTML = html;
 
-function ledgerTab(state) {
-  const t = state.totals;
-  let html = `<h3>📒 Ledger — profit &amp; loss, live</h3>
-  <div class="ledger-sum">
-    <div><span>Income</span><b class="good">${fmt(t.income)}</b></div>
-    <div><span>Expenses</span><b class="bad">${fmt(t.expense)}</b></div>
-    <div><span>Net</span><b class="${t.income - t.expense >= 0 ? 'good' : 'bad'}">${fmt(t.income - t.expense)}</b></div>
-    <div><span>Breakdowns</span><b>${t.breakdowns}</b></div>
-    <div><span>Late orders</span><b>${t.lateOrders}</b></div>
-  </div>
-  <div class="ledger-rows">` + state.ledger.slice(-8).reverse().map((l) => {
-    const net = l.income - l.expense;
-    return `<div class="lrow"><span>Day ${l.day}</span><span>${l.note}</span><span class="good">+${fmt(l.income)}</span><span class="bad">−${fmt(l.expense)}</span><b class="${net >= 0 ? 'good' : 'bad'}">${fmt(net)}</b></div>`;
-  }).join('') + '</div>';
-  if (!state.ledger.length) html += '<p class="hint">No days closed yet. The ledger fills at the end of each day.</p>';
-  return html;
-}
+    var owned = Object.keys(s.research).length;
+    el('research-count').textContent = owned + ' / ' + IW.RESEARCH.length + ' researched';
+    var rh = '';
+    IW.RESEARCH.forEach(function (r) {
+      var has = !!s.research[r.id];
+      rh += '<div class="research-item' + (has ? ' owned' : '') + '">' +
+        '<span class="rname">' + r.name + '</span><span class="rcost">' + (has ? '✓ OWNED' : '$' + r.cost) + '</span>' +
+        '<span class="rdesc">' + r.desc + '</span>' +
+        (has ? '' : '<button data-research="' + r.id + '">RESEARCH</button>') + '</div>';
+    });
+    el('research-grid').innerHTML = rh;
+  }
 
-export function renderMarket(state) {
-  $('market').innerHTML = stockSummary(state).map((s) => {
-    const p = priceOf(state, s.good);
-    const m = state.prices[s.good] ?? 1;
-    const arrow = m > 1.05 ? ' <b class="good">▲</b>' : m < 0.95 ? ' <b class="bad">▼</b>' : '';
-    return `<span class="mkt" title="${s.name} — ${fmt(p)} each">${s.icon} ${s.qty} <i>${fmt(p)}</i>${arrow}</span>`;
-  }).join('');
-}
+  function renderProfit(s) {
+    var head = el('profit-head');
+    if (s.won) {
+      head.innerHTML = '<h1>★ GOAL REACHED — $' + Math.round(s.cash).toLocaleString('en-US') + '!</h1>' +
+        '<p>You built a foundry empire in ' + IW.RUN_DAYS + ' days. The town sings your name in iron.</p>';
+    } else {
+      head.innerHTML = '<h1 class="lost">RUN OVER — $' + Math.round(s.cash).toLocaleString('en-US') + ' of $' + IW.GOAL_CASH.toLocaleString('en-US') + '</h1>' +
+        '<p>The furnaces cool. The goal slipped away — read the avoidable losses and try again.</p>';
+    }
+    var net = Math.round(s.cash - IW.START_CASH);
+    el('profit-numbers').innerHTML =
+      profitLine('Starting cash', IW.START_CASH) +
+      profitLine('Total earned (sales + orders)', s.stats.earned) +
+      profitLine('Total spent (builds + wages)', -s.stats.spent) +
+      profitLine('Wages paid', -s.stats.wages) +
+      profitLine('Breakdown repairs', -s.stats.repairs) +
+      profitLine('Units sold', s.stats.unitsSold + ' units', true) +
+      profitLine('Buildings built', s.stats.built, true) +
+      profitLine('Research unlocked', s.stats.upgrades + ' / ' + IW.RESEARCH.length, true) +
+      profitLine('Orders filled late / missed', s.stats.lateOrders, true) +
+      profitLine('Furnace breakdowns', s.stats.breakdowns, true) +
+      '<div class="profit-line total"><span>NET PROFIT</span><span style="color:' + (net >= 0 ? '#2ecc71' : '#e74c3c') + '">' + (net >= 0 ? '+' : '−') + '$' + Math.abs(net).toLocaleString('en-US') + '</span></div>' +
+      '<div class="profit-line total"><span>FINAL CASH</span><span>$' + Math.round(s.cash).toLocaleString('en-US') + '</span></div>';
+    var avoidTotal = 0;
+    s.avoidable.forEach(function (a) { avoidTotal += a.amount; });
+    if (s.avoidable.length === 0) {
+      el('profit-avoid').innerHTML = '<div class="avoid-row"><b>Nothing to regret!</b><span class="why">No breakdowns, no late orders — a clean month. Had you lost this much, it would have shown here.</span></div>';
+    } else {
+      var ah = '<div class="avoid-row"><b>Total avoidable loss: $' + avoidTotal.toLocaleString('en-US') + '</b><span class="why">Every item below was preventable — vent furnaces, maintain machines, fill orders on time.</span></div>';
+      s.avoidable.slice(0, 10).forEach(function (a) {
+        ah += '<div class="avoid-row"><b>Day ' + a.day + ' — −$' + a.amount.toLocaleString('en-US') + '</b><span class="why">' + esc(a.text) + '</span></div>';
+      });
+      el('profit-avoid').innerHTML = ah;
+    }
+    var lh = '';
+    s.ledger.slice(0, 6).forEach(function (r) {
+      lh += '<div class="ledger-row"><span>Day ' + r.day + ' — ' + esc(r.label) + '</span>' +
+        '<span class="amt ' + (r.amount >= 0 ? 'pos' : 'neg') + '">' + (r.amount >= 0 ? '+' : '−') + '$' + Math.abs(r.amount).toLocaleString('en-US') + '</span></div>';
+    });
+    el('profit-ledger').innerHTML = lh || '<div class="muted">No ledger entries.</div>';
+  }
 
-export function renderLog(state) {
-  const ev = state.event ? `<span class="event-banner">${state.event.name} — ${state.event.text}</span>` : '<span class="event-banner calm">☀️ A quiet day at the foundry.</span>';
-  $('logbar').innerHTML = ev + `<span class="log-line">${state.log[0] || 'Welcome to Ironworks! Build a mine to start digging ore.'}</span>`;
-}
+  function profitLine(label, value, plain) {
+    if (!plain && Math.round(value) === 0) return '<div class="profit-line"><span>' + label + '</span><span>$0</span></div>';
+    var v = plain ? String(value) : (value >= 0 ? '+$' + Math.round(value).toLocaleString('en-US') : '−$' + Math.abs(Math.round(value)).toLocaleString('en-US'));
+    return '<div class="profit-line"><span>' + label + '</span><span>' + v + '</span></div>';
+  }
 
-export function renderTitle(state) {
-  $('title-screen').style.display = state.screen === 'title' ? 'flex' : 'none';
-  $('profit-screen').style.display = state.screen === 'profit' ? 'flex' : 'none';
-}
+  // Floating "+$123" coins that drift up to the cash counter.
+  function floatCoin(amount) {
+    var hud = el('hud-cash');
+    if (!hud) return;
+    var r = hud.getBoundingClientRect();
+    var coin = document.createElement('div');
+    coin.className = 'float-coin';
+    coin.textContent = '+$' + Math.round(amount).toLocaleString('en-US');
+    coin.style.left = (r.left + 20 + Math.random() * 60) + 'px';
+    coin.style.top = (r.top + 30) + 'px';
+    document.body.appendChild(coin);
+    setTimeout(function () { coin.remove(); }, 1500);
+  }
 
-export function renderProfit(state) {
-  if (state.screen !== 'profit') return;
-  const t = state.totals;
-  const net = t.income - t.expense;
-  const el = $('profit-screen');
-  const verdict = state.won
-    ? `🏆 FOUNDRY MAGNATE! You reached ${fmt(state.money)} — goal beaten!`
-    : `📉 Run over — ${fmt(state.money)} of the ${fmt(GOAL_MONEY)} goal.`;
-  const rows = state.ledger.map((l) => {
-    const n = l.income - l.expense;
-    return `<tr><td>Day ${l.day}</td><td>${l.note}</td><td class="good">+${fmt(l.income)}</td><td class="bad">−${fmt(l.expense)}</td><td class="${n >= 0 ? 'good' : 'bad'}">${fmt(n)}</td></tr>`;
-  }).join('');
-  const bad = badMonth(state).map((c) => `<div class="bad-cause"><b>${c.title}</b><span>${c.tip}</span></div>`).join('');
-  el.innerHTML = `<div class="profit-card">
-    <h2>${state.won ? '🏆 PROFIT!' : '📊 PROFIT REPORT'}</h2>
-    <p class="verdict">${verdict}</p>
-    <div class="profit-nums">
-      <div><span>Total income</span><b class="good">${fmt(t.income)}</b></div>
-      <div><span>Total expenses</span><b class="bad">${fmt(t.expense)}</b></div>
-      <div><span>Net profit</span><b class="${net >= 0 ? 'good' : 'bad'}">${fmt(net)}</b></div>
-      <div><span>Final cash</span><b>${fmt(state.money)}</b></div>
-      <div><span>Orders delivered</span><b>${t.ordersDone}</b></div>
-      <div><span>Buildings</span><b>${state.slots.filter(Boolean).length}/12</b></div>
-    </div>
-    <table class="ptable"><thead><tr><th>Day</th><th>Event</th><th>Income</th><th>Expense</th><th>Net</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No days played.</td></tr>'}</tbody></table>
-    <h3>💡 The bad month you could have avoided</h3>
-    <div class="bad-list">${bad}</div>
-    <div class="row center"><button class="btn primary" data-action="restart">🔄 Play again</button>
-    <button class="btn" data-action="back-title">🏠 Title screen</button></div>
-  </div>`;
-}
+  function renderAll(s) {
+    renderHUD(s);
+    renderYard(s);
+    renderBuildBar(s);
+    renderMarket(s);
+    renderOrders(s);
+    renderLedger(s);
+    renderEventBar(s);
+    renderStaff(s);
+    if (s.over) renderProfit(s);
+  }
+
+  IW.renderHUD = renderHUD;
+  IW.renderYard = renderYard;
+  IW.renderBuildBar = renderBuildBar;
+  IW.renderMarket = renderMarket;
+  IW.renderOrders = renderOrders;
+  IW.renderLedger = renderLedger;
+  IW.renderEventBar = renderEventBar;
+  IW.renderStaff = renderStaff;
+  IW.renderProfit = renderProfit;
+  IW.floatCoin = floatCoin;
+  IW.renderAll = renderAll;
+})();
