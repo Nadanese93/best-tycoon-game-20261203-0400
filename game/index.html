@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IRONWORKS — Foundry Tycoon</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header id="strip">
+    <div class="logo">🔥 IRONWORKS <span>Foundry Tycoon</span></div>
+    <div class="stat"><label>💰 Money</label><b id="strip-money">$5,000</b></div>
+    <div class="stat"><label>📅 Day</label><b id="strip-day">Day 1/30</b><span id="strip-clock">00:00</span></div>
+    <div class="stat goal"><label id="strip-goal">0% to $50,000</label><div class="goalbar"><div id="strip-goalbar"></div></div></div>
+    <div class="stat wide"><label>📦 Stock</label><span id="strip-stock"></span></div>
+    <div class="strip-btns">
+      <button class="btn small" id="btn-speed" data-action="speed">⏩ 1x</button>
+      <button class="btn small" data-action="speed2">⚡ Speed</button>
+      <button class="btn small" id="btn-mute" data-action="mute">🔊 Sound</button>
+    </div>
+  </header>
+  <div id="market"></div>
+  <main>
+    <section id="floor-wrap">
+      <div id="floor-head"><h2>🏭 Factory Floor — 12 plots</h2><span>Click a plot to build · furnaces overheat, vent them!</span></div>
+      <div id="floor-grid"></div>
+      <div id="road"><span id="road-label">🚚 Delivery road</span><div id="road-lane"></div></div>
+    </section>
+    <aside id="panel">
+      <nav id="tabs">
+        <button class="tab-btn active" data-action="tab" data-tab="build">🏗️ Build <kbd>1</kbd></button>
+        <button class="tab-btn" data-action="tab" data-tab="orders">📋 Orders <kbd>2</kbd></button>
+        <button class="tab-btn" data-action="tab" data-tab="staff">👷 Staff <kbd>3</kbd></button>
+        <button class="tab-btn" data-action="tab" data-tab="research">🔬 Research <kbd>4</kbd></button>
+        <button class="tab-btn" data-action="tab" data-tab="ledger">📒 Ledger <kbd>5</kbd></button>
+      </nav>
+      <div id="panel-body"></div>
+    </aside>
+  </main>
+  <footer id="logbar"></footer>
+</div>
+
+<div id="title-screen" class="overlay">
+  <div class="title-card">
+    <div class="title-kicker">MAKE.FUN BOUNTY · BEST TYCOON GAME</div>
+    <h1>🔥 IRONWORKS</h1>
+    <div class="title-sub">FOUNDRY TYCOON</div>
+    <p class="title-spec">6 furnaces · 18 upgrades · 3 supply chains — Iron, Copper &amp; Steel</p>
+    <p class="title-desc">Build a foundry from one empty yard. Dig ore, feed the smelters, hammer tools,
+      sell machines — and reach <b>$50,000 by Day 30</b>. Watch the heat: a furnace left
+      too hot cracks, and a cracked furnace eats your month.</p>
+    <div class="title-feats">
+      <span>⛏️ 6 buildings × 3 tiers</span><span>🌡️ Furnace Heat</span><span>👷 4 worker roles</span>
+      <span>📋 Deadline orders</span><span>📈 Shifting prices</span><span>📒 Live P&amp;L ledger</span>
+    </div>
+    <button class="btn primary big" id="btn-start" data-action="start">▶ START YOUR FOUNDRY</button>
+    <button class="btn" data-action="howto">❓ How to play</button>
+    <div id="howto">
+      <p><b>1.</b> Click an empty plot, pick a building, build it. <b>2.</b> Mines dig ore → Smelters melt ingots →
+      Forges hammer tools, Workshops build parts &amp; machines. <b>3.</b> Market Stalls sell automatically;
+      Orders pay extra if you deliver on time. <b>4.</b> Vent hot furnaces, rest tired workers, buy research.
+      <b>5.</b> Reach $50,000 by Day 30. Space = pause, keys 1–5 switch tabs.</p>
+    </div>
+    <p class="title-foot">Mouse + keyboard · plays offline · no account needed</p>
+  </div>
+</div>
+
+<div id="profit-screen" class="overlay" style="display:none"></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
