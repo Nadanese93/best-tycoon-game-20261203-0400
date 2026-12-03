@@ -2,74 +2,102 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IRONWORKS — Foundry Tycoon</title>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<div id="app">
-  <header id="strip">
-    <div class="logo">🔥 IRONWORKS <span>Foundry Tycoon</span></div>
-    <div class="stat"><label>💰 Money</label><b id="strip-money">$5,000</b></div>
-    <div class="stat"><label>📅 Day</label><b id="strip-day">Day 1/30</b><span id="strip-clock">00:00</span></div>
-    <div class="stat goal"><label id="strip-goal">0% to $50,000</label><div class="goalbar"><div id="strip-goalbar"></div></div></div>
-    <div class="stat wide"><label>📦 Stock</label><span id="strip-stock"></span></div>
-    <div class="strip-btns">
-      <button class="btn small" id="btn-speed" data-action="speed">⏩ 1x</button>
-      <button class="btn small" data-action="speed2">⚡ Speed</button>
-      <button class="btn small" id="btn-mute" data-action="mute">🔊 Sound</button>
+  <div id="hud">
+    <div class="brand">IRONWORKS<small>FOUNDRY TYCOON</small></div>
+    <div class="hud-chip"><span class="lbl">CASH</span><b id="hud-cash">$3,500</b></div>
+    <div class="hud-chip"><span class="lbl">DAY</span><b id="hud-day">1 / 30</b></div>
+    <div class="hud-chip"><span class="lbl">STOCK</span><b id="hud-stock">0 / 240</b></div>
+    <div class="hud-chip"><span class="lbl">TODAY'S SALES</span><b id="hud-sales">$0</b></div>
+    <div class="spacer"></div>
+    <div id="goalbar">
+      <span class="lbl">GOAL $50,000 BY DAY 30</span>
+      <div class="track"><div class="fill" id="goal-fill" style="width:7%"></div></div>
     </div>
-  </header>
-  <div id="market"></div>
-  <main>
-    <section id="floor-wrap">
-      <div id="floor-head"><h2>🏭 Factory Floor — 12 plots</h2><span>Click a plot to build · furnaces overheat, vent them!</span></div>
-      <div id="floor-grid"></div>
-      <div id="road"><span id="road-label">🚚 Delivery road</span><div id="road-lane"></div></div>
-    </section>
-    <aside id="panel">
-      <nav id="tabs">
-        <button class="tab-btn active" data-action="tab" data-tab="build">🏗️ Build <kbd>1</kbd></button>
-        <button class="tab-btn" data-action="tab" data-tab="orders">📋 Orders <kbd>2</kbd></button>
-        <button class="tab-btn" data-action="tab" data-tab="staff">👷 Staff <kbd>3</kbd></button>
-        <button class="tab-btn" data-action="tab" data-tab="research">🔬 Research <kbd>4</kbd></button>
-        <button class="tab-btn" data-action="tab" data-tab="ledger">📒 Ledger <kbd>5</kbd></button>
-      </nav>
-      <div id="panel-body"></div>
-    </aside>
-  </main>
-  <footer id="logbar"></footer>
-  <div id="coin-layer"></div>
-</div>
-
-<div id="title-screen" class="overlay">
-  <div class="title-card">
-    <div class="title-kicker">MAKE.FUN BOUNTY · BEST TYCOON GAME</div>
-    <h1>🔥 IRONWORKS</h1>
-    <div class="title-sub">FOUNDRY TYCOON</div>
-    <p class="title-spec">6 furnaces · 18 upgrades · 3 supply chains — Iron, Copper &amp; Steel</p>
-    <p class="title-desc">Build a foundry from one empty yard. Dig ore, feed the smelters, hammer tools,
-      sell machines — and reach <b>$50,000 by Day 30</b>. Watch the heat: a furnace left
-      too hot cracks, and a cracked furnace eats your month.</p>
-    <div class="title-feats">
-      <span>⛏️ 6 buildings × 3 tiers</span><span>🌡️ Furnace Heat</span><span>👷 4 worker roles</span>
-      <span>📋 Deadline orders</span><span>📈 Shifting prices</span><span>📒 Live P&amp;L ledger</span>
-    </div>
-    <p class="title-coins">🪙 Every sale sends coins flying up to your wallet — watch the counter jump. 🚚 Trucks roll out with each delivery.</p>
-    <button class="btn primary big" id="btn-start" data-action="start">▶ START YOUR FOUNDRY</button>
-    <button class="btn" data-action="howto">❓ How to play</button>
-    <div id="howto">
-      <p><b>1.</b> Click an empty plot, pick a building, build it. <b>2.</b> Mines dig ore → Smelters melt ingots →
-      Forges hammer tools, Workshops build parts &amp; machines. <b>3.</b> Market Stalls sell automatically;
-      Orders pay extra if you deliver on time. <b>4.</b> Vent hot furnaces, rest tired workers, buy research.
-      <b>5.</b> Reach $50,000 by Day 30. Space = pause, keys 1–5 switch tabs.</p>
-    </div>
-    <p class="title-foot">Mouse + keyboard · plays offline · no account needed</p>
   </div>
-</div>
 
-<div id="profit-screen" class="overlay" style="display:none"></div>
+  <!-- PLAY -->
+  <div class="screen active" id="screen-play">
+    <div id="col-yard">
+      <div id="eventbar">Welcome to Ironworks! Build mines, smelt ore, forge tools, sell machines. Reach $50,000 by day 30.</div>
+      <div id="yard"></div>
+      <div id="truck-lane"><div class="truck"><span class="bed">▮▮▮ CARGO</span><span class="cab">TRUCK ▸</span></div></div>
+      <div class="panel" style="margin-top:8px">
+        <h3>Build <span class="tag">click a building, then click an empty plot — 12 plots</span></h3>
+        <div id="buildbar"></div>
+        <div id="actions">
+          <button class="big-btn" id="btn-nextday">▶ END DAY — run the foundry</button>
+          <button class="big-btn rest" id="btn-rest">☾ REST SHIFT — fatigue −50 all crews</button>
+        </div>
+      </div>
+    </div>
+    <div id="col-side">
+      <div class="panel">
+        <h3>Market — live prices <span class="tag">trend + 14-day sparkline</span></h3>
+        <div id="market"></div>
+      </div>
+      <div class="panel">
+        <h3>Deadline orders <span class="tag">fill before the deadline!</span></h3>
+        <div id="orders"></div>
+      </div>
+      <div class="panel">
+        <h3>Ledger <span class="tag">every dollar in and out</span></h3>
+        <div id="ledger"></div>
+      </div>
+    </div>
+  </div>
 
-<script type="module" src="js/main.js"></script>
+  <!-- STAFF -->
+  <div class="screen" id="screen-staff">
+    <div id="navtabs">
+      <button data-tab="play">Yard</button>
+      <button data-tab="staff" class="sel">Staff &amp; Research</button>
+      <button data-tab="profit">Profit Report</button>
+    </div>
+    <div id="staff-cards"></div>
+    <div class="panel">
+      <h3>Research — 18 upgrades <span class="tag" id="research-count"></span></h3>
+      <div id="research-grid"></div>
+    </div>
+  </div>
+
+  <!-- PROFIT -->
+  <div class="screen" id="screen-profit">
+    <div id="navtabs">
+      <button data-tab="play">Yard</button>
+      <button data-tab="staff">Staff &amp; Research</button>
+      <button data-tab="profit" class="sel">Profit Report</button>
+    </div>
+    <div id="profit-head"></div>
+    <div id="profit-cols">
+      <div class="panel"><h3>Final ledger</h3><div id="profit-numbers"></div></div>
+      <div class="panel"><h3>⚠ The bad month you could have avoided</h3><div id="profit-avoid"></div></div>    </div>
+    <div class="panel"><h3>Day-by-day ledger</h3><div id="profit-ledger"></div></div>
+  </div>
+
+  <!-- TITLE -->
+  <div id="title-overlay">
+    <h1>IRONWORKS</h1>
+    <h2>FOUNDRY TYCOON</h2>
+    <p>Twelve plots of smoking iron. Dig ore, smelt ingots, forge tools, cast
+    steel machines — and sell them before the market turns. Chain your buildings
+    side by side, vent your furnaces, rest your crews, and beat the boom.</p>
+    <div class="goal-line">GOAL: $50,000 IN 30 DAYS &nbsp;·&nbsp; 3 SUPPLY CHAINS &nbsp;·&nbsp; 18 UPGRADES</div>
+    <button class="start-btn" id="btn-start">▶ START THE FOUNDRY</button>
+    <div class="chains">Iron Ore → Ingot → Tools &nbsp;·&nbsp; Copper Ore → Wire → Parts &nbsp;·&nbsp; Iron + Steel → Alloy → Machines</div>
+  </div>
+
+  <div id="sim-result"></div>
+  <script src="js/state.js"></script>
+  <script src="js/market.js"></script>
+  <script src="js/combos.js"></script>
+  <script src="js/events.js"></script>
+  <script src="js/economy.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
 </body>
 </html>
