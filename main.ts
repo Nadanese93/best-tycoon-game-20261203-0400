@@ -1,13 +1,14 @@
-// main.ts — IRONWORKS entry point (Node 22, standard library only).
-// Copies game/ and screenshots/ into the output directory and writes
-// /output/dossier.json with buildDossier from vendor/makefun-game.ts.
-// It never deletes the output directory itself, only its contents, and
-// it never reads the process working directory: every path is resolved
-// from this file.
-import { buildDossier } from './vendor/makefun-game.ts';
+// main.ts — IRONWORKS Foundry Tycoon, entry for best-tycoon-game-20261203-0400.
+// Hands the game in: copies game/ and screenshots/ into the output directory
+// and writes /output/dossier.json with buildDossier from vendor/makefun-game.ts.
+// Node 22, standard library only. Paths are built from this file's own location,
+// never from the working directory, so the grader's working directory cannot break it.
+// The copy is deterministic: same input files, same output bytes, every run.
+
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildDossier } from './vendor/makefun-game.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';

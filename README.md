@@ -4,54 +4,43 @@
 [![rank](https://make.fun/badge/best-tycoon-game-20261203-0400/Nadanese93/best-tycoon-game-20261203-0400/rank.svg)](https://make.fun/bounty/best-tycoon-game-20261203-0400/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-tycoon-game-20261203-0400)
 [![reward](https://make.fun/badge/best-tycoon-game-20261203-0400/Nadanese93/best-tycoon-game-20261203-0400/reward.svg)](https://make.fun/bounty/best-tycoon-game-20261203-0400?utm_source=github&utm_medium=readme&utm_campaign=best-tycoon-game-20261203-0400)
 
-A complete original tycoon game for the make.fun "Make the best tycoon game"
-bounty. Run a smoking iron foundry on a 12-plot yard: dig ore, smelt ingots,
-forge tools, cast steel machines, and sell them before the market turns.
+A complete offline tycoon game for the make.fun bounty
+**best-tycoon-game-20261203-0400** ("Make the best tycoon game", $100).
 
-## How to play
+## The game
 
-- **Goal:** hold **$50,000** by the end of **day 30**.
-- **Build:** pick a building in the build bar, then click an empty plot.
-  Six types — Ore Mine, Smelter, Forge, Workshop, Warehouse, Market Stall —
-  each with 3 tiers.
-- **Chains:** Iron Ore → Ingot → Tools, Copper Ore → Wire → Parts,
-  Iron + Steel → Alloy → Machines. Buildings next to their chain partners
-  earn a **chain-link combo bonus** (up to +45%).
-- **Heat & wear:** smelters and forges heat up — **VENT** before 100% or they
-  break down. **Overdrive** boosts output but wears machines out fast.
-- **Staff:** hire Miners, Smelters, Smiths and Haulers; watch fatigue and
-  call a **Rest Shift** (−50 fatigue) before crews collapse.
-- **Market:** prices drift with trends and a 14-day sparkline; sell into
-  booms, hold through gluts. Deadline orders pay ~25% above market.
-- **Research:** 18 upgrades — Cooling Vents, Blast Furnace, Alloy Science,
-  Guild Contracts and more.
-- **Profit report:** the final screen totals every dollar and lists
-  "the bad month you could have avoided" — every breakdown and late order
-  that was preventable.
+You inherit a bare foundry yard — 12 empty plots — and 30 days to bank
+**$50,000**. Build a supply chain, keep the furnaces from overheating, keep
+the crew rested, and fill deadline orders before they go late.
 
-## Run it
+- **6 buildings × 3 tiers** on a 12-plot yard: Ore Mine, Smelter, Forge,
+  Workshop, Warehouse, Market Stall.
+- **3 supply chains**: Iron Ore → Ingot → Tools · Copper Ore → Wire → Parts ·
+  Ingot + Coal → Alloy → Machines.
+- **Furnace Heat**: smelters and forges heat up while running — vent them
+  before they hit 100 or pay a $150 breakdown repair.
+- **4 worker roles** (Miners, Smelters, Smiths, Haulers) with daily wages and
+  fatigue; a Rest shift drops fatigue by 50 for everyone.
+- **18 research upgrades**, shifting prices, market events (Tool Boom, Copper
+  Rush, …) and deadline orders with bonuses.
+- **Profit report** at the end of the month, including the section
+  *"The bad month you could have avoided"* — breakdowns, late orders and tired
+  crew, priced in dollars.
 
-Serve `game/` with any static server (or just open the folder) and open
-`game/index.html` in desktop Chrome. No network requests, no build step.
+## How to run
 
-```sh
-node serve.ts   # if present, serves game/ at http://localhost:8080
-```
+Open `game/index.html` in desktop Chrome (or serve `game/` with any static
+server). No network requests, no build step, mouse + keyboard.
 
-Or with Python:
-
-```sh
-python3 -m http.server 8080 --directory game
-```
+- **Space / Enter** — start · **N** — end day · **R** — rest shift ·
+  **V** — vent all furnaces · **Esc** — deselect.
+- Screenshot views: `game/index.html?view=title|play|staff|research|profit`.
 
 ## Hand-in
 
 `main.ts` (Node 22, stdlib only) copies `game/` and `screenshots/` to
-`/output` (or `$MAKEFUN_OUTPUT_DIR`) and writes `/output/dossier.json`:
-
-```sh
-MAKEFUN_OUTPUT_DIR=out node main.ts
-```
+`/output` (or `$MAKEFUN_OUTPUT_DIR`) and writes `dossier.json` with
+`buildDossier` from `vendor/makefun-game.ts`.
 
 ## License
 
