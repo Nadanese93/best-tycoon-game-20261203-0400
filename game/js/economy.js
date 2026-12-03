@@ -182,7 +182,7 @@ export function fulfillOrder(state, orderId) {
   state.totals.ordersDone++;
   o.done = true;
   state.trucks.push({ x: -80, kind: 'order', label: `+$${o.pay.toLocaleString('en-US')}` });
-  state.coins.push({ x: 640, y: 300, vy: -2, txt: `+$${o.pay.toLocaleString('en-US')}` });
+  state.coins.push({ x: 640, y: 610, vy: -9, txt: `🪙 +$${o.pay.toLocaleString('en-US')}` });
   state.log.unshift(`🚚 Order delivered: ${o.qty}× ${GOODS[o.good].name} for ${fmt(o.pay)}.`);
   return true;
 }

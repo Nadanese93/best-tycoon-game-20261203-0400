@@ -5,12 +5,20 @@ import { stockSummary, badMonth } from './events.js';
 import { bonuses, priceOf } from './economy.js';
 
 const $ = (id) => document.getElementById(id);
+let lastMoney = null; // pulse the money counter when coins land
 
 export function renderStrip(state) {
   const goalPct = Math.min(100, Math.round((state.money / GOAL_MONEY) * 100));
   const cap = storageCap(state);
   const used = totalStock(state);
-  $('strip-money').textContent = fmt(state.money);
+  const moneyEl = $('strip-money');
+  moneyEl.textContent = fmt(state.money);
+  if (lastMoney !== null && state.money > lastMoney) {
+    moneyEl.classList.remove('bump');
+    void moneyEl.offsetWidth; // restart the pulse animation
+    moneyEl.classList.add('bump');
+  }
+  lastMoney = state.money;
   $('strip-day').textContent = `Day ${state.day}/${GOAL_DAY}`;
   $('strip-clock').textContent = `${String(state.hour).padStart(2, '0')}:00`;
   $('strip-goal').textContent = `${goalPct}% to ${fmt(GOAL_MONEY)}`;
@@ -26,7 +34,7 @@ export function renderSlots(state) {
   state.slots.forEach((s, i) => {
     if (!s) {
       html += `<button class="slot empty" data-action="select-slot" data-slot="${i}" title="Empty plot — click to build">
-        <span class="slot-plus">＋</span><span class="slot-label">Empty Plot</span></button>`;
+        <span class="slot-ghost"></span><span class="slot-plus">＋</span><span class="slot-label">Empty Plot</span></button>`;
       return;
     }
     const def = BUILDINGS[s.type];
@@ -35,8 +43,9 @@ export function renderSlots(state) {
       <div class="heat-label">🌡️ ${Math.round(s.heat)}° ${s.venting ? '· venting…' : ''}</div>` : '';
     const broken = s.broken ? `<div class="broken">💥 BROKEN — repair $120</div>` : '';
     const prod = tier.out ? Object.entries(tier.out).map(([g, q]) => `${GOODS[g].icon}${q}/h`).join(' ') : (tier.storage ? `+${tier.storage} storage` : `sells ${Math.round(tier.sellRate * 100)}%`);
+    const chimney = def.heat ? '<span class="iso-chimney"></span>' : '';
     html += `<button class="slot built ${s.broken ? 'is-broken' : ''}" data-action="select-slot" data-slot="${i}" style="--bc:${def.color}">
-      <span class="slot-icon">${def.icon}</span>
+      <span class="iso iso-${s.type}">${chimney}<span class="iso-roof"></span><span class="iso-face"><span class="iso-icon">${def.icon}</span></span></span>
       <span class="slot-name">${def.name}</span>
       <span class="slot-tier">${'★'.repeat(s.tier)}${'☆'.repeat(3 - s.tier)}</span>
       <span class="slot-prod">${prod}</span>${heatBar}${broken}</button>`;
@@ -45,11 +54,12 @@ export function renderSlots(state) {
 }
 
 export function renderLane(state) {
-  // Trucks and coins move every frame; this touches only the road lane, never the
-  // clickable slot buttons, so a moving truck can never steal a click.
+  // Trucks roll in the road lane; coins fly in the full-app layer, arcing from
+  // the road up toward the money counter — never clipped by the lane.
   const lane = $('road-lane');
-  lane.innerHTML = state.trucks.map((t) => `<span class="truck" style="left:${t.x}px">🚚<b>${t.label || ''}</b></span>`).join('')
-    + state.coins.map((c) => `<span class="coin-fly" style="left:${c.x}px;top:${c.y}px">${c.txt || '🪙'}</span>`).join('');
+  lane.innerHTML = state.trucks.map((t) => `<span class="truck" style="left:${t.x}px">🚚<b>${t.label || ''}</b></span>`).join('');
+  const layer = $('coin-layer');
+  if (layer) layer.innerHTML = state.coins.map((c) => `<span class="coin-fly" style="left:${c.x}px;top:${c.y}px">${c.txt || '🪙'}</span>`).join('');
   $('road-label').textContent = state.trucks.length ? 'Deliveries rolling out…' : '🚚 Delivery road — orders leave here';
 }
 
@@ -122,6 +132,8 @@ function ordersTab(state) {
 
 function staffTab(state) {
   let html = '<h3>👷 Worker Shifts — 4 roles, wages paid daily</h3>';
+  const wages = state.workers.reduce((a, w) => a + (ROLES.find((r) => r.id === w.role) || { wage: 0 }).wage, 0);
+  html += `<p class="hint" style="margin:0 0 6px">🧑‍🤝‍🧑 ${state.workers.length} on shift · 💰 wages ${fmt(wages)}/day · 😴 rest drops fatigue −50</p>`;
   html += '<div class="roles">' + ROLES.map((r) => {
     const n = workerCount(state, r.id);
     const tired = state.workers.filter((w) => w.role === r.id && w.fatigue >= 80).length;
@@ -177,7 +189,9 @@ function ledgerTab(state) {
 export function renderMarket(state) {
   $('market').innerHTML = stockSummary(state).map((s) => {
     const p = priceOf(state, s.good);
-    return `<span class="mkt" title="${s.name} — ${fmt(p)} each">${s.icon} ${s.qty} <i>${fmt(p)}</i></span>`;
+    const m = state.prices[s.good] ?? 1;
+    const arrow = m > 1.05 ? ' <b class="good">▲</b>' : m < 0.95 ? ' <b class="bad">▼</b>' : '';
+    return `<span class="mkt" title="${s.name} — ${fmt(p)} each">${s.icon} ${s.qty} <i>${fmt(p)}</i>${arrow}</span>`;
   }).join('');
 }
 

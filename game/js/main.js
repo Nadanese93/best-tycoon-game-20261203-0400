@@ -45,14 +45,13 @@ function demoState(kind) {
   const put = (i, type, tier, heat = 0) => { s.slots[i] = { type, tier, heat, broken: false, venting: false }; };
   put(0, 'mine', 2); put(1, 'mine', 1); put(2, 'smelter', 2, 62); put(3, 'smelter', 1, 34);
   put(4, 'forge', 2, 78); put(5, 'workshop', 1); put(6, 'warehouse', 2); put(7, 'stall', 2);
-  put(8, 'stall', 1); put(9, 'forge', 1, 45);
+  put(8, 'stall', 1); put(9, 'forge', 1, 45); put(10, 'warehouse', 1); put(11, 'stall', 3);
   s.stock = { oreIron: 84, oreCopper: 41, coal: 57, ingot: 26, wire: 18, alloy: 9, tools: 14, parts: 11, machines: 4 };
   s.workers = [
     { role: 'miner', name: 'Budi', fatigue: 42 },
     { role: 'miner', name: 'Sari', fatigue: 61 },
     { role: 'smelter', name: 'Agus', fatigue: 73 },
     { role: 'smith', name: 'Dewi', fatigue: 28 },
-    { role: 'hauler', name: 'Joko', fatigue: 55 },
   ];
   s.research = ['eff1', 'eff2', 'log1', 'log3', 'sal1'];
   s.orders = [
@@ -70,21 +69,45 @@ function demoState(kind) {
   s.totals._incomeAtDayStart = 16210;
   s.log = ['🚚 Order delivered: 10× Tools for $812.', '🔥 Smelter overheated and broke down! -$120 repair.', '📈 Tool Boom — Tools are in demand!'];
   s.event = { id: 'boom', name: '📈 Tool Boom', text: 'Tools are in demand! Tool prices +35% today.' };
-  s.trucks = [{ x: 420, kind: 'sale', label: '+$812' }, { x: 180, kind: 'order', label: '+$640' }];
-  s.coins = [{ x: 700, y: 320, vy: -1, txt: '+$812' }];
+  s.trucks = [
+    { x: 420, kind: 'sale', label: '+$812' },
+    { x: 180, kind: 'order', label: '+$640' },
+    { x: 640, kind: 'sale', label: '+$486' },
+  ];
+  s.coins = [
+    { x: 700, y: 610, vy: -9, txt: '🪙 +$812' },
+    { x: 600, y: 500, vy: -9, txt: '🪙' },
+    { x: 510, y: 400, vy: -9, txt: '🪙 +$486' },
+    { x: 430, y: 290, vy: -9, txt: '🪙' },
+    { x: 370, y: 190, vy: -9, txt: '🪙 +$640' },
+  ];
   s.tab = 'build';
+  s.selectedSlot = 2; // smelter selected: upgrade / vent / sell buttons visible
   if (kind === 'staff') s.tab = 'staff';
+  if (kind === 'cover') {
+    s.screen = 'title';
+    s.selectedSlot = -1;
+    // title card covers the middle: keep the coin trail on the visible edges
+    s.coins = [
+      { x: 120, y: 600, vy: -9, txt: '🪙 +$812' },
+      { x: 190, y: 500, vy: -9, txt: '🪙' },
+      { x: 250, y: 400, vy: -9, txt: '🪙 +$486' },
+      { x: 1050, y: 580, vy: -9, txt: '🪙 +$640' },
+      { x: 1120, y: 470, vy: -9, txt: '🪙' },
+      { x: 1180, y: 360, vy: -9, txt: '🪙' },
+    ];
+  }
   if (kind === 'profit') {
     s.screen = 'profit';
     s.day = 31;
-    s.money = 31240;
-    s.won = false; s.over = true;
+    s.money = 54820;
+    s.won = true; s.over = true;
     s.ledger = [
-      { day: 28, income: 2400, expense: 1200, note: '🚚 Rush Order' },
-      { day: 29, income: 1500, expense: 2100, note: '⛏️ Mine Strike' },
-      { day: 30, income: 2600, expense: 1300, note: '📈 Tool Boom' },
+      { day: 28, income: 4200, expense: 1500, note: '🚚 Rush Order' },
+      { day: 29, income: 3900, expense: 1600, note: '📈 Tool Boom' },
+      { day: 30, income: 5100, expense: 1700, note: '🚚 Rush Order' },
     ];
-    s.totals = { income: 48600, expense: 51200, sales: 44100, wages: 12400, upkeep: 18900, repairs: 960, research: 8900, fines: 300, breakdowns: 6, lateOrders: 3, ordersDone: 41, coins: 1204 };
+    s.totals = { income: 92400, expense: 41200, sales: 86100, wages: 12400, upkeep: 18900, repairs: 480, research: 8900, fines: 0, breakdowns: 2, lateOrders: 1, ordersDone: 58, coins: 2410 };
   }
   return s;
 }
@@ -94,6 +117,7 @@ function applyShot() {
   const shot = q.get('shot');
   if (!shot) return false;
   if (shot === 'title') { setState(newState()); state.screen = 'title'; }
+  else if (shot === 'cover') setState(demoState('cover'));
   else if (shot === 'play') setState(demoState('play'));
   else if (shot === 'staff') setState(demoState('staff'));
   else if (shot === 'profit') setState(demoState('profit'));
@@ -101,7 +125,7 @@ function applyShot() {
   state.paused = true; // freeze the demo for a clean screenshot
   rng = mulberry32(state.seed);
   rerender();
-  document.body.classList.add('shot');
+  document.body.classList.add('shot', 'shot-' + shot);
   return true;
 }
 
@@ -111,7 +135,9 @@ let lastT = performance.now();
 function loop(now) {
   const dt = Math.min(0.1, (now - lastT) / 1000);
   lastT = now;
-  animate(state, dt);
+  // Pause freezes the ambient animation too, so a paused frame (and every
+  // ?shot= demo) holds its trucks and coins exactly where they were.
+  if (!state.paused) animate(state, dt);
   if (state.screen === 'play' && !state.paused) {
     acc += dt * state.speed;
     const hourLen = 1; // 1 real second = 1 game hour; 24h = 1 day

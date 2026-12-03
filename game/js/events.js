@@ -1,18 +1,24 @@
 // events.js — ambient animation: trucks rolling in, coins flying, heat shimmer state.
 import { GOODS } from './data.js';
 
-// Advance truck + coin particles one frame. dt is in seconds.
+// Advance truck + coin particles one frame. dt is in seconds. Coins live in the
+// full-app layer now (road y≈640 up to the strip y≈30), so they are kept while
+// on screen, not while inside the old 24px lane.
 export function animate(state, dt) {
   for (const t of state.trucks) t.x += dt * 260;
   state.trucks = state.trucks.filter((t) => t.x < 1400);
-  for (const c of state.coins) { c.y += c.vy * dt * 40; c.vy += dt * 3; }
-  state.coins = state.coins.filter((c) => c.y < 420);
+  for (const c of state.coins) { c.y += c.vy * dt * 40; c.vy += dt * 3; c.x -= dt * 40; }
+  state.coins = state.coins.filter((c) => c.y < 700 && c.y > -40);
 }
 
-// Spawn a delivery truck on the road lane when the stall sells a batch.
+// Spawn a delivery truck on the road lane when the stall sells a batch, and a
+// coin that arcs from the road up toward the money counter.
 export function maybeTruck(state, earned) {
   if (earned > 0 && state.trucks.length < 3 && Math.random() < 0.5) {
     state.trucks.push({ x: -80, kind: 'sale', label: `+$${earned.toLocaleString('en-US')}` });
+  }
+  if (earned > 0 && state.coins.length < 8) {
+    state.coins.push({ x: 640 + Math.random() * 120, y: 610, vy: -9, txt: `🪙 +$${earned.toLocaleString('en-US')}` });
   }
 }
 
