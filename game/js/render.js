@@ -1,239 +1,242 @@
-// render.js — turns game state into DOM. Every panel is rebuilt from
-// state on each render so the screenshots always show the true game.
-(function () {
+// render.js — IRONWORKS Foundry Tycoon: everything the player sees.
+// One job: turn the state into HTML (HUD strip, yard, build bar, panels, staff
+// view, title screen, profit report). It never changes the state; ui.js does that.
+
+(function (global) {
   'use strict';
-  var IW = window.IW;
 
-  function el(id) { return document.getElementById(id); }
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  var S = global.Ironworks.state;
+  var E = null; // economy, bound at boot (render runs in the browser only)
+  var EV = null;
 
-  function renderHUD(s) {
-    el('hud-cash').textContent = IW.money(s);
-    el('hud-day').textContent = Math.min(s.day, IW.RUN_DAYS) + ' / ' + IW.RUN_DAYS;
-    el('hud-stock').textContent = IW.totalStock(s) + ' / ' + IW.storageCap(s);
-    el('hud-sales').textContent = '$' + Math.round(s.lastSale || 0).toLocaleString('en-US');
-    el('goal-fill').style.width = Math.min(100, Math.round(s.cash / IW.GOAL_CASH * 100)) + '%';
+  function money(n) { return '$' + Math.round(n).toLocaleString('en-US'); }
+  function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+
+  function stockChips(s) {
+    var chips = [];
+    for (var i = 0; i < S.GOOD_ORDER.length; i++) {
+      var g = S.GOOD_ORDER[i];
+      chips.push('<span class="chip"><b>' + s.stock[g] + '</b> ' + S.GOODS[g].name + '</span>');
+    }
+    return chips.join('');
   }
 
-  function plotHtml(s, i) {
+  function renderHUD(s) {
+    var goalPct = Math.min(100, Math.round(s.money / s.goal * 100));
+    var banner = EV.eventBanner(s);
+    return '' +
+      '<div class="hud">' +
+        '<div class="hud-money"><span class="coin"></span><span class="hud-big">' + money(s.money) + '</span>' +
+        '<span class="hud-sub">Goal ' + money(s.goal) + ' · ' + goalPct + '%</span></div>' +
+        '<div class="hud-day"><span class="hud-big">Day ' + Math.min(s.day, s.maxDays) + ' / ' + s.maxDays + '</span>' +
+        '<span class="hud-sub">30-day run — reach $50,000</span></div>' +
+        '<div class="hud-event' + (banner.hot ? ' hot' : '') + '"><b>' + esc(banner.title) + '</b><span>' + esc(banner.desc) + '</span></div>' +
+        '<div class="hud-goalbar"><i style="width:' + goalPct + '%"></i></div>' +
+      '</div>' +
+      '<div class="stockstrip"><span class="stock-label">STOCK</span>' + stockChips(s) +
+      '<span class="stock-cap">Storage ' + E.totalStock(s) + '/' + E.capacity(s) + '</span></div>';
+  }
+
+  function plotHTML(s, i) {
     var p = s.plots[i];
     if (!p) {
-      return '<div class="plot empty" data-plot="' + i + '">' +
-        '<span class="slot-no">PLOT ' + (i + 1) + '</span>' +
-        '<span class="empty-lbl">+ BUILD HERE</span></div>';
+      return '<button class="plot empty" data-plot="' + i + '">' +
+        '<span class="plot-plus">+</span><span class="plot-label">Empty Plot ' + (i + 1) + '</span>' +
+        '<span class="plot-sub">Click to build</span></button>';
     }
-    var B = IW.BUILDINGS[p.type];
-    var combo = IW.comboLabel(s, i);
-    var cls = 'plot built' + (p.broken ? ' broken' : '');
-    var html = '<div class="' + cls + '" data-plot="' + i + '" style="background:' + B.color + '">' +
-      '<span class="slot-no">PLOT ' + (i + 1) + '</span>' +
-      (combo ? '<span class="badge">' + combo + '</span>' : '') +
-      (p.overdrive ? '<span class="badge od">OVERDRIVE</span>' : '') +
-      '<div class="glyph">' + B.glyph + '</div>' +
-      '<div class="bname">' + B.name + '</div>' +
-      '<div class="tier">TIER ' + p.tier + (p.broken ? ' — <span class="broken-lbl">BROKEN!</span>' : '') + '</div>';
-    if (p.type === 'smelter' || p.type === 'forge') {
-      html += '<div class="meters"><span>HEAT ' + Math.round(p.heat || 0) + '%</span>' +
-        '<div class="meter"><i style="width:' + Math.round(p.heat || 0) + '%;background:' + ((p.heat || 0) > 70 ? '#e74c3c' : '#f5b041') + '"></i></div></div>';
+    var b = S.BUILDINGS[p.type];
+    var tierStars = '★'.repeat(p.tier + 1) + '☆'.repeat(2 - p.tier);
+    var heat = '';
+    if (b.heat) {
+      var hcls = p.heat >= 70 ? 'heat-hot' : (p.heat >= 40 ? 'heat-warm' : 'heat-cool');
+      heat = '<span class="heat ' + hcls + '"><i style="width:' + Math.min(100, p.heat) + '%"></i></span>' +
+        '<span class="heat-label">HEAT ' + Math.round(p.heat) + '</span>';
     }
-    html += '<div class="meters"><span>WEAR ' + Math.round(p.wear || 0) + '%</span>' +
-      '<div class="meter"><i style="width:' + Math.round(p.wear || 0) + '%;background:#9aa5b1"></i></div></div>';
-    html += '<div class="mini-btns">';
-    if (p.type === 'smelter' || p.type === 'forge') html += '<button data-act="vent" data-plot="' + i + '">VENT</button>';
-    html += '<button data-act="od" data-plot="' + i + '">OD</button>';
-    if (p.tier < 3) html += '<button data-act="up" data-plot="' + i + '">UP $' + Math.round(B.cost * (p.tier === 1 ? 1.8 : 3)) + '</button>';
-    if (p.broken) html += '<button data-act="fix" data-plot="' + i + '">FIX $' + IW.repairCost(s, p) + '</button>';
-    html += '</div></div>';
-    return html;
+    var broken = p.broken > 0 ? '<span class="broken-tag">⚠ BROKEN — repairing</span>' : '';
+    return '<button class="plot built' + (s.selectedPlot === i ? ' selected' : '') + '" data-plot="' + i + '" style="--bc:' + b.color + ';--bd:' + b.dark + '">' +
+      '<span class="bld shape-' + b.shape + '"><span class="glyph">' + b.glyph + '</span></span>' +
+      '<span class="plot-name">' + b.name + '</span>' +
+      '<span class="plot-tier">' + tierStars + ' Tier ' + (p.tier + 1) + '</span>' +
+      heat + broken + '</button>';
   }
 
   function renderYard(s) {
-    var html = '';
-    for (var i = 0; i < IW.PLOTS; i++) html += plotHtml(s, i);
-    el('yard').innerHTML = html;
+    var plots = '';
+    for (var i = 0; i < s.plots.length; i++) plots += plotHTML(s, i);
+    return '<div class="yard">' + plots + '</div>';
   }
 
   function renderBuildBar(s) {
-    var html = '';
-    IW.BUILD_ORDER.forEach(function (k) {
-      var B = IW.BUILDINGS[k];
-      var n = IW.countBuildings(s, k);
-      html += '<button class="build-btn' + (s.selectedBuild === k ? ' sel' : '') + '" data-build="' + k + '">' +
-        '<span class="glyph" style="color:' + B.color + '">' + B.glyph + '</span>' +
-        '<span class="bname">' + B.name + (n ? ' ×' + n : '') + '</span>' +
-        '<span class="cost">$' + B.cost + '</span>' +
-        '<span class="desc">' + B.desc + '</span></button>';
-    });
-    el('buildbar').innerHTML = html;
-  }
-
-  function renderMarket(s) {
-    var html = '';
-    IW.COMMODITY_ORDER.forEach(function (k) {
-      var C = IW.COMMODITIES[k];
-      var arrow = IW.trendArrow(s, k);
-      var cls = s.trend[k] > 0 ? 'up' : (s.trend[k] < 0 ? 'down' : '');
-      html += '<div class="mkt-row"><span class="cname">' + C.name + '</span>' +
-        '<span class="cprice">$' + IW.sellPrice(s, k).toFixed(0) + '</span>' +
-        '<span class="ctrend ' + cls + '">' + arrow + ' ' + IW.trendWord(s, k) + '</span>' +
-        IW.sparklineHtml(s, k) +
-        '<span class="cstock">stock ' + s.stock[k] + '</span></div>';
-    });
-    el('market').innerHTML = html;
-  }
-
-  function renderOrders(s) {
-    if (s.orders.length === 0) {
-      el('orders').innerHTML = '<div class="muted">No open orders — new ones arrive most days. Orders pay ~25% above market.</div>';
-      return;
+    var items = '';
+    for (var i = 0; i < S.BUILD_ORDER.length; i++) {
+      var t = S.BUILD_ORDER[i];
+      var b = S.BUILDINGS[t];
+      var afford = s.money >= E.buildCost(s, t);
+      items += '<button class="build-item' + (s.selectedBuild === t ? ' selected' : '') + (afford ? '' : ' poor') + '" data-build="' + t + '">' +
+        '<span class="bld-mini shape-' + b.shape + '" style="--bc:' + b.color + '"><span>' + b.glyph + '</span></span>' +
+        '<span class="build-name">' + b.name + '</span>' +
+        '<span class="build-cost">' + money(E.buildCost(s, t)) + '</span>' +
+        '<span class="build-blurb">' + b.blurb + '</span></button>';
     }
-    var html = '';
-    s.orders.forEach(function (o) {
-      html += '<div class="order-row"><span>' + o.qty + '× ' + IW.COMMODITIES[o.commodity].name +
-        ' — pay <b>$' + o.pay.toLocaleString('en-US') + '</b></span>' +
-        '<span class="due">due day ' + o.deadline + (s.stock[o.commodity] >= o.qty ? ' ✓ READY' : ' (have ' + s.stock[o.commodity] + ')') + '</span></div>';
-    });
-    el('orders').innerHTML = html;
+    return '<div class="buildbar">' + items + '</div>';
   }
 
-  function renderLedger(s) {
-    var rows = s.ledger.slice(0, 8);
-    if (rows.length === 0) {
-      el('ledger').innerHTML = '<div class="muted">Nothing yet — build something and end the day.</div>';
-      return;
+  function renderSelectedPanel(s) {
+    if (s.selectedPlot < 0 || !s.plots[s.selectedPlot]) {
+      return '<div class="panel"><h3>Select a plot</h3><p>Click an empty plot, then pick a building below. Click a built plot to upgrade, vent or sell it.</p>' +
+        '<p class="hint">Chains: Iron Ore → Ingot → Tools · Copper Ore → Wire → Parts · Ingot + Coal → Alloy → Machines.</p></div>';
     }
-    var html = '';
-    rows.forEach(function (r) {
-      html += '<div class="ledger-row"><span>Day ' + r.day + ' — ' + esc(r.label) + '</span>' +
-        '<span class="amt ' + (r.amount >= 0 ? 'pos' : 'neg') + '">' + (r.amount >= 0 ? '+' : '−') + '$' + Math.abs(r.amount).toLocaleString('en-US') + '</span></div>';
-    });
-    el('ledger').innerHTML = html;
-  }
-
-  function renderEventBar(s) {
-    var bar = el('eventbar');
-    var ev = s.events[0];
-    if (ev && ev.day >= s.day - 2) {
-      bar.textContent = 'EVENT: ' + ev.text;
-      bar.className = ev.kind === 'bad' ? 'bad' : '';
-      bar.id = 'eventbar';
-    } else {
-      bar.textContent = 'Day ' + s.day + ' — ' + (s.over ? 'Run over.' : 'Build, sell, and watch the market trends. Vent furnaces before they hit 100% heat!');
-      bar.className = '';
-      bar.id = 'eventbar';
-    }
+    var i = s.selectedPlot;
+    var p = s.plots[i];
+    var b = S.BUILDINGS[p.type];
+    var cost = E.upgradeCost(s, p);
+    var upBtn = cost === null
+      ? '<button class="btn" disabled>Max Tier reached</button>'
+      : '<button class="btn" data-upgrade="' + i + '">⬆ Upgrade to Tier ' + (p.tier + 2) + ' — ' + money(cost) + '</button>';
+    var ventBtn = b.heat
+      ? '<button class="btn warn" data-vent="' + i + '">♨ Vent furnace (heat ' + Math.round(p.heat) + ')</button>'
+      : '';
+    return '<div class="panel"><h3>' + b.name + ' — Plot ' + (i + 1) + ' · Tier ' + (p.tier + 1) + '</h3>' +
+      '<p>' + b.blurb + ' Needs: ' + S.WORKERS[b.role].name + '. Output x' + S.TIER_MULT[p.tier] + '.</p>' +
+      '<div class="panel-btns">' + upBtn + ventBtn +
+      '<button class="btn danger" data-sell="' + i + '">Sell (+' + money(Math.round(E.buildCost(s, p.type) * 0.4)) + ')</button></div></div>';
   }
 
   function renderStaff(s) {
-    var html = '';
-    IW.ROLE_ORDER.forEach(function (r) {
-      var R = IW.ROLES[r];
-      var f = s.fatigue[r];
-      html += '<div class="worker-card"><div class="icon">' + R.icon + '</div>' +
-        '<h3>' + R.name + '</h3><div class="count">' + s.workers[r] + ' workers</div>' +
-        '<div class="wage">$' + R.wage + ' wage / day each</div>' +
-        '<div class="fatigue-track"><div class="fatigue-fill" style="width:' + f + '%"></div></div>' +
-        '<div>Fatigue ' + f + '% ' + (f > 70 ? '— EXHAUSTED, rest!' : f > 50 ? '— tired' : '— fresh') + '</div>' +
-        '<button data-hire="' + r + '">+ HIRE ($100)</button></div>';
-    });
-    el('staff-cards').innerHTML = html;
+    var cards = '';
+    for (var i = 0; i < S.WORKER_ORDER.length; i++) {
+      var role = S.WORKER_ORDER[i];
+      var w = s.workers[role];
+      var info = S.WORKERS[role];
+      var fcls = w.fatigue >= 80 ? 'fat-bad' : (w.fatigue >= 50 ? 'fat-mid' : 'fat-ok');
+      var need = E.roleNeed(s, role);
+      cards += '<div class="worker-card">' +
+        '<div class="worker-glyph">' + info.glyph + '</div>' +
+        '<div class="worker-name">' + info.name + '</div>' +
+        '<div class="worker-count">' + w.n + ' hired · ' + need + ' needed</div>' +
+        '<div class="fatbar ' + fcls + '"><i style="width:' + w.fatigue + '%"></i></div>' +
+        '<div class="worker-fat">Fatigue ' + w.fatigue + '% · $' + S.WAGE_PER_WORKER + '/day each</div>' +
+        '<div class="worker-blurb">' + info.blurb + '</div>' +
+        '<div class="worker-btns"><button class="btn small" data-hire="' + role + '">+ Hire ($120)</button>' +
+        '<button class="btn small" data-fire="' + role + '">− Let go</button></div></div>';
+    }
+    return '<div class="staff-view"><h2>👷 Crew — your staff</h2>' +
+      '<p class="staff-sub">Four roles keep the foundry running. Tired crews work slower — rest them before fatigue hits 80%.</p>' +
+      '<div class="worker-row">' + cards + '</div>' +
+      '<div class="staff-actions"><button class="btn big" data-rest="1">☕ Rest shift — fatigue −50 for everyone</button>' +
+      '<button class="btn big" data-ventall="1">♨ Vent all furnaces</button></div></div>';
+  }
 
-    var owned = Object.keys(s.research).length;
-    el('research-count').textContent = owned + ' / ' + IW.RESEARCH.length + ' researched';
-    var rh = '';
-    IW.RESEARCH.forEach(function (r) {
-      var has = !!s.research[r.id];
-      rh += '<div class="research-item' + (has ? ' owned' : '') + '">' +
-        '<span class="rname">' + r.name + '</span><span class="rcost">' + (has ? '✓ OWNED' : '$' + r.cost) + '</span>' +
-        '<span class="rdesc">' + r.desc + '</span>' +
-        (has ? '' : '<button data-research="' + r.id + '">RESEARCH</button>') + '</div>';
-    });
-    el('research-grid').innerHTML = rh;
+  function renderResearch(s) {
+    var items = '';
+    for (var i = 0; i < S.RESEARCH.length; i++) {
+      var r = S.RESEARCH[i];
+      var owned = !!s.research[r.id];
+      var afford = s.money >= E.discount(s, r.cost);
+      items += '<div class="res-item' + (owned ? ' owned' : '') + '">' +
+        '<b>' + esc(r.name) + '</b><span>' + esc(r.desc) + '</span>' +
+        (owned ? '<em>RESEARCHED ✓</em>'
+          : '<button class="btn small" data-research="' + r.id + '"' + (afford ? '' : ' disabled') + '>Research — ' + money(E.discount(s, r.cost)) + '</button>') +
+        '</div>';
+    }
+    return '<div class="research-view"><h2>🔬 Research — 18 upgrades</h2><div class="res-grid">' + items + '</div></div>';
+  }
+
+  function renderOrders(s) {
+    var orders = EV.openOrders(s);
+    if (orders.length === 0) return '<div class="orders"><h3>📋 Deadline orders</h3><p>No open orders. New ones arrive every few days.</p></div>';
+    var html = '<div class="orders"><h3>📋 Deadline orders</h3>';
+    for (var i = 0; i < orders.length; i++) {
+      var o = EV.orderLine(s, orders[i]);
+      html += '<div class="order' + (o.ready ? ' ready' : '') + '"><b>' + esc(o.text) + '</b>' +
+        '<span>' + esc(o.urgency) + ' — ' + esc(o.note) + '</span></div>';
+    }
+    return html + '</div>';
+  }
+
+  function renderLog(s) {
+    var lines = EV.dayDigest(s);
+    var html = '<div class="log"><h3>📰 Foundry log</h3>';
+    for (var i = lines.length - 1; i >= 0; i--) html += '<p>' + esc(lines[i]) + '</p>';
+    return html + '</div>';
+  }
+
+  function renderTitle(s) {
+    return '<div class="title-overlay">' +
+      '<div class="title-card">' +
+      '<div class="title-kicker">A FOUNDRY TYCOON GAME</div>' +
+      '<h1>IRONWORKS</h1>' +
+      '<div class="title-sub">Foundry Tycoon — build the yard, feed the furnaces,<br>fill the orders, and bank $50,000 in 30 days.</div>' +
+      '<div class="title-feats"><span>🏭 6 buildings × 3 tiers</span><span>⛓ 3 supply chains</span><span>👷 4 crew roles</span><span>🔬 18 upgrades</span></div>' +
+      '<button class="btn big title-btn" data-start="1">▶ START YOUR FOUNDRY</button>' +
+      '<div class="title-foot">Mouse + keyboard · plays offline · no sign-up</div>' +
+      '</div></div>';
   }
 
   function renderProfit(s) {
-    var head = el('profit-head');
-    if (s.won) {
-      head.innerHTML = '<h1>★ GOAL REACHED — $' + Math.round(s.cash).toLocaleString('en-US') + '!</h1>' +
-        '<p>You built a foundry empire in ' + IW.RUN_DAYS + ' days. The town sings your name in iron.</p>';
-    } else {
-      head.innerHTML = '<h1 class="lost">RUN OVER — $' + Math.round(s.cash).toLocaleString('en-US') + ' of $' + IW.GOAL_CASH.toLocaleString('en-US') + '</h1>' +
-        '<p>The furnaces cool. The goal slipped away — read the avoidable losses and try again.</p>';
+    var totalAvoid = s.avoidable.breakdowns + s.avoidable.lateOrders + s.avoidable.fatigue;
+    var rows = '';
+    for (var i = 0; i < s.ledger.length; i++) {
+      var l = s.ledger[i];
+      rows += '<tr><td>Day ' + l.day + '</td><td>' + money(l.sales) + '</td><td>−' + money(l.wages) + '</td><td>' + money(l.money) + '</td></tr>';
     }
-    var net = Math.round(s.cash - IW.START_CASH);
-    el('profit-numbers').innerHTML =
-      profitLine('Starting cash', IW.START_CASH) +
-      profitLine('Total earned (sales + orders)', s.stats.earned) +
-      profitLine('Total spent (builds + wages)', -s.stats.spent) +
-      profitLine('Wages paid', -s.stats.wages) +
-      profitLine('Breakdown repairs', -s.stats.repairs) +
-      profitLine('Units sold', s.stats.unitsSold + ' units', true) +
-      profitLine('Buildings built', s.stats.built, true) +
-      profitLine('Research unlocked', s.stats.upgrades + ' / ' + IW.RESEARCH.length, true) +
-      profitLine('Orders filled late / missed', s.stats.lateOrders, true) +
-      profitLine('Furnace breakdowns', s.stats.breakdowns, true) +
-      '<div class="profit-line total"><span>NET PROFIT</span><span style="color:' + (net >= 0 ? '#2ecc71' : '#e74c3c') + '">' + (net >= 0 ? '+' : '−') + '$' + Math.abs(net).toLocaleString('en-US') + '</span></div>' +
-      '<div class="profit-line total"><span>FINAL CASH</span><span>$' + Math.round(s.cash).toLocaleString('en-US') + '</span></div>';
-    var avoidTotal = 0;
-    s.avoidable.forEach(function (a) { avoidTotal += a.amount; });
-    if (s.avoidable.length === 0) {
-      el('profit-avoid').innerHTML = '<div class="avoid-row"><b>Nothing to regret!</b><span class="why">No breakdowns, no late orders — a clean month. Had you lost this much, it would have shown here.</span></div>';
+    var verdict = s.won
+      ? '<div class="verdict win">🏆 GOAL REACHED — ' + money(s.money) + ' banked in 30 days!</div>'
+      : '<div class="verdict lose">Goal missed — ' + money(s.money) + ' of ' + money(s.goal) + '. The furnaces go quiet… this time.</div>';
+    return '<div class="profit-overlay"><div class="profit-card">' +
+      '<h1>📈 End of Month — Profit Report</h1>' + verdict +
+      '<div class="profit-stats">' +
+      '<div><b>' + money(s.stats.revenue) + '</b><span>Total revenue</span></div>' +
+      '<div><b>−' + money(s.stats.wagesPaid) + '</b><span>Wages paid</span></div>' +
+      '<div><b>−' + money(s.stats.buildSpent + s.stats.researchSpent) + '</b><span>Built + researched</span></div>' +
+      '<div><b>−' + money(s.stats.repairsPaid) + '</b><span>Breakdown repairs</span></div>' +
+      '<div><b>' + s.stats.ordersDone + '</b><span>Orders delivered</span></div>' +
+      '<div><b>' + s.stats.goodsSold + '</b><span>Goods sold</span></div></div>' +
+      '<h2>⚠ The bad month you could have avoided — ' + money(totalAvoid) + ' lost</h2>' +
+      '<ul class="avoid">' +
+      '<li><b>Furnace breakdowns: ' + money(s.avoidable.breakdowns) + '</b> — ' + s.stats.breakdowns + ' overheats at $150 a repair. Vent a furnace before its heat hits 100.</li>' +
+      '<li><b>Late deadline orders: ' + money(s.avoidable.lateOrders) + '</b> — ' + s.stats.lateOrders + ' orders missed. Stock the goods a few days before the deadline.</li>' +
+      '<li><b>Tired crew: ~' + money(s.avoidable.fatigue) + '</b> — estimated lost output while fatigue sat above 80%. A rest shift costs nothing and gives back 50 fatigue.</li>' +
+      '</ul>' +
+      '<h2>Daily ledger</h2><div class="ledger-wrap"><table class="ledger">' +
+      '<tr><th>Day</th><th>Sales</th><th>Wages</th><th>Cash</th></tr>' + rows + '</table></div>' +
+      '<button class="btn big" data-restart="1">↻ Play again</button>' +
+      '</div></div>';
+  }
+
+  function renderAll(s, tab) {
+    E = global.Ironworks.economy;
+    EV = global.Ironworks.events;
+    var root = document.getElementById('app');
+    var html = '';
+    if (s.view === 'title') {
+      html += renderHUD(s) + '<div class="main">' + renderYard(s) + renderTitle(s) + '</div>';
+    } else if (s.view === 'profit') {
+      html += renderHUD(s) + renderProfit(s);
+    } else if (s.view === 'staff') {
+      html += renderHUD(s) + '<div class="main">' + renderYard(s) +
+        '<div class="side">' + renderStaff(s) + '</div></div>';
+    } else if (s.view === 'research') {
+      html += renderHUD(s) + '<div class="main">' + renderYard(s) +
+        '<div class="side">' + renderResearch(s) + '</div></div>';
     } else {
-      var ah = '<div class="avoid-row"><b>Total avoidable loss: $' + avoidTotal.toLocaleString('en-US') + '</b><span class="why">Every item below was preventable — vent furnaces, maintain machines, fill orders on time.</span></div>';
-      s.avoidable.slice(0, 10).forEach(function (a) {
-        ah += '<div class="avoid-row"><b>Day ' + a.day + ' — −$' + a.amount.toLocaleString('en-US') + '</b><span class="why">' + esc(a.text) + '</span></div>';
-      });
-      el('profit-avoid').innerHTML = ah;
+      html += renderHUD(s) + '<div class="main">' + renderYard(s) +
+        '<div class="side">' + renderBuildBar(s) + renderSelectedPanel(s) + renderOrders(s) + renderLog(s) + '</div></div>' +
+        '<div class="tabbar">' +
+        '<button class="tab active">🏗 Build</button>' +
+        '<button class="tab" data-goto="staff">👷 Staff</button>' +
+        '<button class="tab" data-goto="research">🔬 Research</button>' +
+        '<button class="tab nextday" data-nextday="1">▶ End Day ' + s.day + ' →</button>' +
+        '</div>';
     }
-    var lh = '';
-    s.ledger.slice(0, 6).forEach(function (r) {
-      lh += '<div class="ledger-row"><span>Day ' + r.day + ' — ' + esc(r.label) + '</span>' +
-        '<span class="amt ' + (r.amount >= 0 ? 'pos' : 'neg') + '">' + (r.amount >= 0 ? '+' : '−') + '$' + Math.abs(r.amount).toLocaleString('en-US') + '</span></div>';
-    });
-    el('profit-ledger').innerHTML = lh || '<div class="muted">No ledger entries.</div>';
+    root.innerHTML = html;
   }
 
-  function profitLine(label, value, plain) {
-    if (!plain && Math.round(value) === 0) return '<div class="profit-line"><span>' + label + '</span><span>$0</span></div>';
-    var v = plain ? String(value) : (value >= 0 ? '+$' + Math.round(value).toLocaleString('en-US') : '−$' + Math.abs(Math.round(value)).toLocaleString('en-US'));
-    return '<div class="profit-line"><span>' + label + '</span><span>' + v + '</span></div>';
-  }
-
-  // Floating "+$123" coins that drift up to the cash counter.
-  function floatCoin(amount) {
-    var hud = el('hud-cash');
-    if (!hud) return;
-    var r = hud.getBoundingClientRect();
-    var coin = document.createElement('div');
-    coin.className = 'float-coin';
-    coin.textContent = '+$' + Math.round(amount).toLocaleString('en-US');
-    coin.style.left = (r.left + 20 + Math.random() * 60) + 'px';
-    coin.style.top = (r.top + 30) + 'px';
-    document.body.appendChild(coin);
-    setTimeout(function () { coin.remove(); }, 1500);
-  }
-
-  function renderAll(s) {
-    renderHUD(s);
-    renderYard(s);
-    renderBuildBar(s);
-    renderMarket(s);
-    renderOrders(s);
-    renderLedger(s);
-    renderEventBar(s);
-    renderStaff(s);
-    if (s.over) renderProfit(s);
-  }
-
-  IW.renderHUD = renderHUD;
-  IW.renderYard = renderYard;
-  IW.renderBuildBar = renderBuildBar;
-  IW.renderMarket = renderMarket;
-  IW.renderOrders = renderOrders;
-  IW.renderLedger = renderLedger;
-  IW.renderEventBar = renderEventBar;
-  IW.renderStaff = renderStaff;
-  IW.renderProfit = renderProfit;
-  IW.floatCoin = floatCoin;
-  IW.renderAll = renderAll;
-})();
+  global.Ironworks = global.Ironworks || {};
+  global.Ironworks.render = {
+    renderAll: renderAll, renderHUD: renderHUD, renderYard: renderYard,
+    renderBuildBar: renderBuildBar, renderStaff: renderStaff,
+    renderResearch: renderResearch, renderProfit: renderProfit,
+    renderTitle: renderTitle, money: money
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
